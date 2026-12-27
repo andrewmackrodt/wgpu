@@ -1028,7 +1028,7 @@ impl crate::Surface for super::Surface {
 
         let mut old = swap_chain.take();
         if let Some(ref mut old) = old {
-            unsafe { old.release_resources(device) };
+            unsafe { old.release_resources() };
         }
 
         let swapchain = unsafe { self.inner.create_swapchain(device, config, old)? };
@@ -1037,10 +1037,10 @@ impl crate::Surface for super::Surface {
         Ok(())
     }
 
-    unsafe fn unconfigure(&self, device: &super::Device) {
+    unsafe fn unconfigure(&self, _device: &super::Device) {
         if let Some(mut sc) = self.swapchain.write().take() {
             // SAFETY: `unconfigure`'s contract guarantees there are no resources derived from the swapchain in use.
-            unsafe { sc.release_resources(device) };
+            unsafe { sc.release_resources() };
         }
     }
 

@@ -57,8 +57,11 @@ pub(super) trait Swapchain: Send + Sync + 'static {
     /// destroying the swapchain itself. Must be called before calling
     /// either [`Surface::create_swapchain`] or dropping the swapchain.
     ///
+    /// They are of the device that created the swapchain, which may not be the one that the
+    /// surface is configured with next.
+    ///
     /// The swapchain must not be in use when this is called.
-    unsafe fn release_resources(&mut self, device: &super::Device);
+    unsafe fn release_resources(&mut self);
 
     /// Acquires the next available surface texture for rendering.
     ///

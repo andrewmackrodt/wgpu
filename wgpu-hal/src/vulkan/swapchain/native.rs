@@ -210,6 +210,12 @@ impl Surface for NativeSurface {
         profiling::scope!("Device::create_swapchain");
         let functor = khr::swapchain::Device::new(&self.instance.raw, &device.shared.raw);
 
+        // `oldSwapchain` must be of the device that creates the new one. A swapchain of another
+        // device is destroyed here, on its own device: the surface has room for one.
+        let provided_old_swapchain = provided_old_swapchain.filter(|osc| {
+            let osc = osc.as_any().downcast_ref::<NativeSwapchain>().unwrap();
+            Arc::ptr_eq(&osc.device, &device.shared)
+        });
         let old_swapchain = provided_old_swapchain
             .as_ref()
             .map(|osc| osc.as_any().downcast_ref::<NativeSwapchain>().unwrap().raw)
@@ -426,15 +432,14 @@ impl Drop for NativeSwapchain {
 }
 
 impl Swapchain for NativeSwapchain {
-    unsafe fn release_resources(&mut self, device: &crate::vulkan::Device) {
+    unsafe fn release_resources(&mut self) {
         profiling::scope!("Swapchain::release_resources");
         {
             profiling::scope!("vkDeviceWaitIdle");
             // We need to also wait until all presentation work is done. Because there is no way to portably wait until
             // the presentation work is done, we are forced to wait until the device is idle.
             let _ = unsafe {
-                device
-                    .shared
+                self.device
                     .raw
                     .device_wait_idle()
                     .map_err(map_host_device_oom_and_lost_err)
@@ -442,7 +447,7 @@ impl Swapchain for NativeSwapchain {
         };
 
         if let Some(fence) = self.fence {
-            unsafe { device.shared.raw.destroy_fence(fence, None) }
+            unsafe { self.device.raw.destroy_fence(fence, None) }
         }
 
         // We cannot take this by value, as the function returns `self`.
@@ -452,7 +457,7 @@ impl Swapchain for NativeSwapchain {
             );
             let mutex_removed = arc_removed.into_inner();
 
-            unsafe { mutex_removed.destroy(&device.shared.raw) };
+            unsafe { mutex_removed.destroy(&self.device.raw) };
         }
 
         for semaphore in self.present_semaphores.drain(..) {
@@ -461,7 +466,7 @@ impl Swapchain for NativeSwapchain {
             );
             let mutex_removed = arc_removed.into_inner();
 
-            unsafe { mutex_removed.destroy(&device.shared.raw) };
+            unsafe { mutex_removed.destroy(&self.device.raw) };
         }
     }
 
